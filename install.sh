@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/yuanmingyi/zai-deploy/main/install.sh | sh
 #
 # Environment:
-#   ZAI_DEPLOY_VERSION      release tag, e.g. v0.2.0 (default: latest release)
+#   ZAI_DEPLOY_VERSION      release tag, e.g. v0.3.0 (default: latest release)
 #   ZAI_DEPLOY_INSTALL_DIR  target directory (default: $HOME/.local/bin)
 #
 # Supported: macOS (arm64, x64) and Linux (arm64, x64, glibc).
