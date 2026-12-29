@@ -23,12 +23,12 @@ Node.js is needed. Options (environment variables):
 
 | Variable | Meaning |
 | --- | --- |
-| `ZAI_DEPLOY_VERSION` | Release tag to install, e.g. `v0.3.0`. Default: the latest release. |
+| `ZAI_DEPLOY_VERSION` | Release tag to install, e.g. `v0.3.1`. Default: the latest release. |
 | `ZAI_DEPLOY_INSTALL_DIR` | Install directory. Default: `~/.local/bin`. |
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yuanmingyi/zai-deploy/main/install.sh | \
-  ZAI_DEPLOY_VERSION=v0.3.0 ZAI_DEPLOY_INSTALL_DIR=/usr/local/bin sh
+  ZAI_DEPLOY_VERSION=v0.3.1 ZAI_DEPLOY_INSTALL_DIR=/usr/local/bin sh
 ```
 
 To upgrade, run the same command again, then refresh the installed skills with
@@ -171,8 +171,9 @@ The old names (`deploy run`, `deploy static`, `deploy status`, `deploy delete`,
 `UNKNOWN_COMMAND`. Skills installed by an older version call them: run
 `zai-deploy setup agent --force` again after upgrading.
 
-`zai-deploy` with no arguments, `--help` or `-h` is the same as `schema`. `--version` / `-v`
-is the same as `version`.
+`zai-deploy` with no arguments, `--help` or `-h` is the same as `schema`; `--version` / `-v`
+is the same as `version`. Both work before or after global options
+(`zai-deploy --version --output text`, `zai-deploy --help --output text`).
 
 ### Global options
 
@@ -279,8 +280,8 @@ bound to the API key.
 | `--output-dir <path>` | Build output directory override. |
 | `--runtimeKind static\|process` | Runtime kind override. |
 | `--staticIndexFile <path>` | Static index file override. |
-| `--databaseMode managed\|external\|skip` | Database handling. |
-| `--databaseType mysql\|postgresql` | Managed database type. |
+| `--databaseMode managed\|external\|skip` | Database handling (`managed` supports MySQL only; use `external` for your own PostgreSQL or other databases). |
+| `--databaseType mysql\|postgresql` | Database type (`managed` mode supports `mysql` only; `postgresql` requires `--databaseMode external`). |
 | `--databaseSync auto\|check\|apply\|skip` | Deploy-time migration gate (default `auto`). |
 | `--databaseSyncConfirm` | Confirm applying migrations with `--databaseSync apply`. |
 | `--databaseBindingId <id>` | External database binding ID. |
@@ -529,7 +530,8 @@ The result lists each file with its `path`, `action` (`created`, `overwritten` o
 `skipped` with `reason: "exists"` or `"identical"`), the `agents` it was written for and,
 when other supported agents read the same file, `sharedWith`. Agents without subagent
 files (Pi, Hermes, OpenClaw, DeepSeek Harness) get only the skill guides; the skipped agent
-guides are listed in `unsupported` and in a warning. `skills remove` takes the same
+guides are listed in `unsupported` and in a warning. There the `zai-hosting` skill tells the
+agent to read `zai-deploy skills print deploy-arbitrary` and deploy by itself. `skills remove` takes the same
 `--agent`, `--scope`, `--cwd`, `--guides` and `--dry-run` options and removes only files that
 carry the `zai-deploy` marker comment (`action: "removed"`); other files are skipped.
 
@@ -600,8 +602,8 @@ zai-deploy usage --fields quotaLimit.limits
 # Validate a deploy without building or uploading anything
 zai-deploy up --cwd "$PWD" --dry-run
 
-# Deploy with a managed PostgreSQL database
-zai-deploy up --cwd "$PWD" --yes --databaseMode managed --databaseType postgresql
+# Deploy with a managed MySQL database (managed mode is MySQL-only; use --databaseMode external for your own PostgreSQL)
+zai-deploy up --cwd "$PWD" --yes --databaseMode managed --databaseType mysql
 
 # Same options as one JSON payload
 zai-deploy up --payload '{"cwd":"/abs/project","appName":"demo","yes":true}'
