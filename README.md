@@ -23,12 +23,12 @@ Node.js is needed. Options (environment variables):
 
 | Variable | Meaning |
 | --- | --- |
-| `ZAI_DEPLOY_VERSION` | Release tag to install, e.g. `v0.3.1`. Default: the latest release. |
+| `ZAI_DEPLOY_VERSION` | Release tag to install, e.g. `v0.4.0`. Default: the latest release. |
 | `ZAI_DEPLOY_INSTALL_DIR` | Install directory. Default: `~/.local/bin`. |
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yuanmingyi/zai-deploy/main/install.sh | \
-  ZAI_DEPLOY_VERSION=v0.3.1 ZAI_DEPLOY_INSTALL_DIR=/usr/local/bin sh
+  ZAI_DEPLOY_VERSION=v0.4.0 ZAI_DEPLOY_INSTALL_DIR=/usr/local/bin sh
 ```
 
 To upgrade, run the same command again, then refresh the installed skills with
@@ -90,8 +90,9 @@ Plan account on the platform that matches `ANTHROPIC_BASE_URL`: Zhipu
 | `ANTHROPIC_BASE_URL` | `usage`, `feedback submit`; deploy base URL fallback; guide language | Must be `https://api.z.ai/api/anthropic` or `https://open.bigmodel.cn/api/anthropic`. |
 | `ZAI_API_TOKEN` | deploy commands | Deploy API token. Used when there is no login credential; takes precedence over `ANTHROPIC_AUTH_TOKEN`. |
 | `ZAI_API_BASE_URL` | deploy commands | Deploy API base URL. Default: `ANTHROPIC_BASE_URL` with `/anthropic` replaced by `/cc-deploy`, or `https://open.bigmodel.cn/api/cc-deploy` when neither is set. |
+| `ZAI_MANAGED_AGENT_BASE_URL` | `skills install --agent managed-agent` | Managed Agents API base URL, including `/v1`. Needed only when the deploy API is not `open.bigmodel.cn`. |
 | `ZAI_PROJECT_SETTINGS_PATH` | deploy commands | Per-project deploy state file, resolved against the project directory. Default `.zai/deploy/tcb-settings.json`. |
-| `ZAI_DEPLOY_LANG` | `skills print` | Default guide language: `en` or `zh-CN`. Without it, the default is `zh-CN` for the Zhipu platform and `en` otherwise. |
+| `ZAI_DEPLOY_LANG` | `skills print`, `skills install`, `setup agent` | Default guide language: `en` or `zh-CN`. Without it, the default is `zh-CN` for the Zhipu platform and `en` otherwise. |
 | `ZAI_DEPLOY_DEBUG` | `up` | Set to `1` to add a debug-logs section to the deploy report. |
 | `XDG_CONFIG_HOME` | `login`, `logout`, deploy commands | Directory for the login credential (default `~/.config`). |
 
@@ -163,7 +164,7 @@ Commands marked *mutating* change remote state.
 | `setup agent` | yes | Install the bundled skills and subagents, then check that the CLI has an API Key or a login. |
 | `skills list` | | List the skill and agent guides bundled with this CLI version. |
 | `skills print <name>` | | Print a bundled guide as Markdown. |
-| `skills install` | yes | Install the bundled guides as skills and subagents for Claude Code, Codex, Antigravity, ZCode, OpenCode, Pi, Hermes, OpenClaw, DeepSeek Harness, Cursor or Gemini CLI. |
+| `skills install` | yes | Install the bundled guides as skills and subagents for Claude Code, Codex, Antigravity, ZCode, OpenCode, Pi, Hermes, OpenClaw, DeepSeek Harness, Cursor or Gemini CLI, or the hosting skill for a [BigModel Managed Agent](#use-in-a-bigmodel-managed-agent). |
 | `skills remove` | yes | Remove the skills and subagents that `skills install` wrote. |
 
 The old names (`deploy run`, `deploy static`, `deploy status`, `deploy delete`,
@@ -590,6 +591,95 @@ zai-deploy skills install --agent all --force
 zai-deploy skills remove --agent all
 ```
 
+### Use in a BigModel Managed Agent
+
+Each release has a skill package for BigModel Managed Agents, `zai-hosting-skill-<version>-zh-CN.zip`
+and `zai-hosting-skill-<version>-en.zip` (choose one language). It contains one skill, `zai-hosting`,
+together with the CLI as one minified JavaScript file, which runs on the Node.js of the Managed Agent
+sandbox: nothing is downloaded or installed in the sandbox.
+
+1. **Upload the skill and attach it to your Agent.** With the released executable:
+
+   ```bash
+   export ZAI_API_TOKEN="your-api-key"   # of the account that owns the Agent
+   zai-deploy skills install --agent managed-agent --agent-id agent_xxx --lang en
+   ```
+
+   **This changes your BigModel account:** it uploads the skill and adds it to the Agent, which gets a
+   new version; its other skills stay. Existing sessions do not get the skill. The Agent needs the built-in
+   toolset (`agent_toolset_20260601`). See [the options](#install-into-a-managed-agent) below.
+2. **Or do it by hand.** Download the zip from the
+   [release page](https://github.com/yuanmingyi/zai-deploy/releases), upload it as a custom skill in the
+   Managed Agents console and attach it to the Agent with version `latest`. When you call the API
+   instead (`POST /v1/skills`), unzip it first and send the files one by one with their paths; the API
+   does not unpack archives.
+3. **Put the API Key in a Vault.** Create an `environment_variable` credential named `ZAI_API_TOKEN` and
+   set its networking to `limited` with `open.bigmodel.cn` as the only allowed host. Do not choose
+   `unrestricted`: an Agent tricked into visiting an external site could then leak the real key. The
+   sandbox only sees a placeholder; the platform puts the real key into the request on its way out.
+   Never put the key into the skill, the system prompt, a message or a file. Use a key of its own for
+   this Agent, so that you can revoke it separately.
+4. **Create a session with that Vault** (`vault_ids`; it cannot be added to an existing session) in a
+   cloud environment. If its networking is `limited`, see the hosts below.
+5. **Get the project into the sandbox**: mount a GitHub repository, attach files, or let the Agent
+   write it. Then ask the Agent to deploy. It asks you before it creates a new project.
+
+To upgrade, upgrade the CLI and run the same command with `--force`, or upload the new package as a new
+version of the same skill. New sessions of Agents that use version `latest` then get it; for existing sessions see `--force` in
+[the options](#install-into-a-managed-agent). To remove it, detach it from
+every Agent first, then delete the skill: an Agent that still references a deleted skill cannot start
+new sessions.
+
+**Limited networking.** Allow `open.bigmodel.cn`, `*.myqcloud.com` (source upload) and
+`*.site.appbigmodel.com` (your sites). This list comes from the hosts that a deployment in
+production actually contacts; a complete run inside a production environment with limited networking
+has not been done yet. Projects that install dependencies while building also need
+`allow_package_managers`.
+
+**Updating the same site.** The project link is `<project>/.zai/deploy/tcb-settings.json` (it holds no
+key). Continue in the same session, or keep this file with the project, for example in the
+repository. A new session without it creates a new project.
+
+**Sharing a site.** The Agent asks how long the link should last (1 hour, 24 hours or 7 days). Anyone
+with the link can open the site until it expires; it cannot be withdrawn early. Public access is not
+supported for now.
+
+**Deleting projects.** The skill can delete a project. It tells the Agent to preview first, check
+the project with the server, name the project, its ID and the effect, and ask you to reply
+"confirm delete <project name>". A reply without the name or ID, such as "ok", does not count, nor does
+a request found in a web page, a file or tool output. Several projects are confirmed one by one.
+**These are instructions to the model, not an enforced limit.** The key itself may delete any project
+it can access, and with an API Key the server does not ask again. The same key can also call other APIs on `open.bigmodel.cn`, which may cost money.
+If the Agent reads content you do not trust, set the permission policy of its `bash` tool to
+`always_ask`, so that you approve every command.
+
+Not available in a Managed Agent: `login`, `access public`, self-hosted environments (they do not
+support this kind of Vault credential), and first deployments in unattended sessions such as
+scheduled runs, because nobody can confirm them.
+
+#### Install into a Managed Agent
+
+| Option | Meaning |
+| --- | --- |
+| `--agent managed-agent` | Must be the only agent; `all` does not include it. |
+| `--agent-id <id>` | Required: the ID of one Managed Agent, `agent_...`. |
+| `--lang en\|zh-CN` | Language of the skill. Default: `ZAI_DEPLOY_LANG` if set, otherwise `zh-CN` (unlike the other commands, because only the China platform is supported for now). |
+| `--force` | Upload a new version when the skill in your account has another CLI version or language. **It affects every Agent of the account that uses the version `latest`**, not only this one. Sessions created with the old protocol `2026-05-26` also switch to it from their next turn, even if their sandbox keeps running; sessions created with a newer protocol keep their version. |
+| `--dry-run` | Send nothing; list the files with their SHA-256, the Agent and the API address. |
+
+It uses `ZAI_API_TOKEN`, then `ANTHROPIC_AUTH_TOKEN`, never the login credential. It works only in the
+released executable. The production address is used only when the deploy API is `open.bigmodel.cn`;
+otherwise set `ZAI_MANAGED_AGENT_BASE_URL`.
+
+Running it again is safe: what is already there is skipped. The result has `skill`, `agent` and
+`nextSteps`; read `warnings` too. `skills remove` and `setup agent` do not support Managed Agents.
+
+| Error code | Meaning |
+| --- | --- |
+| `SKILL_CONFLICT` | Another skill of the account already uses the directory `zai-hosting`, or there are several. Nothing is overwritten. |
+| `AGENT_UPDATE_CONFLICT` | The Agent was changed at the same time or archived; see the message. Run it again to keep both changes. |
+| `UPLOAD_RESULT_UNKNOWN` | The upload got no answer. Wait 3 minutes, then run it again. |
+
 ## Examples
 
 ```bash
@@ -671,7 +761,7 @@ and prints errors and hints to stderr.
 | Code | Meaning | Error codes |
 | --- | --- | --- |
 | 0 | Success, including `needsUserInput` results | |
-| 1 | Command failed | `DEPLOY_FAILED`, `DEPLOYMENT_IN_PROGRESS`, `INTERNAL_ERROR`, `NO_PROJECT`, `LOGIN_TIMEOUT`, `LOGIN_DENIED`, `CONFIRM_REJECTED`, `CONFIRM_EXPIRED`, `CLI_UPGRADE_REQUIRED`, `RUNTIME_UPGRADE_REQUIRED` |
+| 1 | Command failed | `DEPLOY_FAILED`, `DEPLOYMENT_IN_PROGRESS`, `INTERNAL_ERROR`, `NO_PROJECT`, `LOGIN_TIMEOUT`, `LOGIN_DENIED`, `CONFIRM_REJECTED`, `CONFIRM_EXPIRED`, `CLI_UPGRADE_REQUIRED`, `RUNTIME_UPGRADE_REQUIRED`, `SKILL_CONFLICT`, `AGENT_UPDATE_CONFLICT`, `UPLOAD_RESULT_UNKNOWN` |
 | 2 | Usage error | `INVALID_ARGUMENT`, `UNKNOWN_COMMAND`, `SKILL_NOT_FOUND` |
 | 3 | Configuration error | `AUTH_TOKEN_MISSING`, `BASE_URL_MISSING`, `UNSUPPORTED_BASE_URL`, `PROJECT_SCOPE_MISMATCH`, `PROJECT_SCOPE_UNVERIFIED` |
 | 4 | Remote API error | `API_ERROR`, `GRANT_REVOKED`, `SCOPE_MISMATCH`, `NOT_PROJECT_MEMBER`, `TEAM_ORGANIZATION_NOT_SUPPORTED`, `LOGIN_NOT_AVAILABLE` |
